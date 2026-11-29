@@ -42,8 +42,20 @@
         <ul>
 <?php
     // make the top menu
-    $linkaddresses = array("index.php","country_search.php", "add-country.php");
-    $linknames = array("Home Page","Country Search", "Add Country");
+    if(!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])){
+        $linkaddresses = array("index.php","register.php","login.php");
+        $linknames = array("Home Page","Register","Login");
+    }
+    else {
+        if ($_SESSION["accesslvl"]==2) {
+            $linkaddresses = array("country_search.php", "add-country.php?mode=add", "logout.php");
+            $linknames = array("Country Search", "Add Country", "Logout");
+        }
+        else {
+            $linkaddresses = array("country_search.php", "logout.php");
+            $linknames = array("Country Search", "Logout");
+        }
+    }
     for ($i = 0; $i < count($linknames); $i++){
         echo '<li><a href="'.$linkaddresses[$i].'"';
             if ($linkaddresses[$i] == $active) {

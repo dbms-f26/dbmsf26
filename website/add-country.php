@@ -22,7 +22,7 @@ $sql_badges = "SELECT *
 
 $stmt = $pdo->prepare($sql_badges);
 $stmt->execute();
-$badges = $stmt->fetchAll(PDO::FETCH_NUM);
+$badges = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 if ($_GET['submit']=="yes") { // the main form has been submitted, so process the data
 try {
@@ -53,7 +53,8 @@ try {
 
       foreach ($badges as $b) {
           $badge_id = $b["badge_id"];
-          $points = $_GET["badge_values"][$badge_id] ?? 0;
+          // note $_GET["badge_values"][$badge_id] ?? 0 only works when it is not set at all, not when it is left empty
+          $points = !empty($_GET["badge_values"][$badge_id]) ? $_GET["badge_values"][$badge_id] : 0;
           $updateBadgeSql = "INSERT INTO countrybadges (country_code, badge_id, points) 
                              VALUES (:country_code, :badge_id, :points)";
           $updateBadgeStmt = $pdo->prepare($updateBadgeSql);
@@ -86,22 +87,25 @@ try {
       ];
 
       // Uncomment the line below if your query fails and you want to test it in SQL:
-      // dumpSqlForDebugging($pdo, $countrysql, $countryparam);
+      //dumpSqlForDebugging($pdo, $countrysql, $countryparam);
       $stmt = $pdo->prepare($countrysql);
       $stmt->execute($countryparam);
 
       // 3. Update the badge records in the countrybadges table
       foreach ($badges as $b) {
           $badge_id = $b["badge_id"];
-          $points = $_GET["badge_values"][$badge_id] ?? 0;
+          // note $_GET["badge_values"][$badge_id] ?? 0 only works when it is not set at all, not when it is left empty
+          $points = !empty($_GET["badge_values"][$badge_id]) ? $_GET["badge_values"][$badge_id] : 0;
           $updateBadgeSql = "UPDATE countrybadges SET points = :points 
                              WHERE country_code = :country_code AND badge_id = :badge_id";
           $updateBadgeStmt = $pdo->prepare($updateBadgeSql);
-          $updateBadgeStmt->execute([
-                  'country_code' => $_GET["code"],
-                  'badge_id' => $badge_id,
-                  'points' => $points,
-              ]);
+          $badgeparam = [
+              'country_code' => $_GET["code"],
+              'badge_id' => $badge_id,
+              'points' => $points,
+          ];
+          //dumpSqlForDebugging($pdo, $updateBadgeSql, $badgeparam);
+          $updateBadgeStmt->execute($badgeparam);
       }
 
       // 4. Delete existing countrylanguage records for this country      
@@ -135,7 +139,8 @@ try {
 
     // 5. Everything worked! Save all changes permanently.
     $pdo->commit();
-    echo "<p>Success!</p>";
+    echo '<p>Success! Redirecting to home page...</p>';
+    echo '<meta http-equiv="refresh" content="3;url=country_search.php">';
 
 } catch (PDOException $e) {
     // 5. Something broke! Undo everything.
@@ -164,12 +169,14 @@ else { // the main form has not been submitted, so display the form
     $sql = "SELECT * FROM countrybadges WHERE country_code = :country_code ORDER BY badge_id";
     $stmt = $pdo->prepare($sql);
     $stmt->execute(['country_code' => $_GET["code"]]);
-    $badgedata = $stmt->fetchAll(PDO::FETCH_NUM);
+    $badgedata = $stmt->fetchAll(PDO::FETCH_ASSOC);
   }
 ?>
     <form action="add-country.php" method="get" <?php if($_SESSION["accesslvl"] != 2) { echo 'inert'; } ?>
       >
-  
+      <!-- save the mode in a hidden input field so we know whether to add or edit
+      another option would be to hide the information in the value of the submit button, but that would be less clear-->
+        <input type="hidden" name="mode" value="<?php echo htmlspecialchars($_GET["mode"]); ?>">
         <label for="code">Country code</label>
         <input type="text" id="code" name="code" required minlength="3" maxlength="3"
                pattern="[A-Za-z]{3}" placeholder="e.g. NLD" 

@@ -72,8 +72,16 @@ form {
 
 label {display: block;}
 
-input[type=text], input[type=number], select {
+input[type=text], select {
   width: 300px;
+  padding: 5px;
+  margin: 5px 0;
+  display: block;
+  box-sizing: border-box;
+}
+
+input[type=number] {
+  width: 100px;
   padding: 5px;
   margin: 5px 0;
   display: block;

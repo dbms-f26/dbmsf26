@@ -93,12 +93,13 @@ if (!empty($countries)) {
 
     foreach ($countries as $row){ 
         echo '<tr>';
-        for ($i = 1; $i < 5; $i++) {
-    	     echo '<td><a href="add-country.php?code='.$row[0].'">'.$row[$i].'</a></td>';
+        echo '<td><a href="add-country.php?code='.$row[0].'">'.$row[1].'</a></td>';
+        for ($i = 2; $i < 5; $i++) {
+    	     echo '<td>'.$row[$i].'</td>';
         }
         $row[5] = explode(',', $row[5]); // turns the comma-delimited list back into an array
         foreach ($row[5] as $points) {
-           echo '<td><a href="add-country.php?code='.$row[0].'">'.$points.'</a></td>';
+           echo '<td>'.($points==0 ? '' : $points).'</td>';
         }   
         echo '</tr>';
     }

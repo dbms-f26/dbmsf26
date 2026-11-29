@@ -2,6 +2,9 @@
 $active = basename($_SERVER['PHP_SELF']);
 include 'checkuser.php';
 include 'topstuff.php'; 
+?>
+<div class="mainpage">
+<?php
 
 // get the list of continents
 $sql_continents = "SELECT DISTINCT continent 
@@ -12,6 +15,7 @@ $stmt = $pdo->prepare($sql_continents);
 $stmt->execute();
 $continents = $stmt->fetchAll(PDO::FETCH_NUM);
 
+// get the list of badges
 $sql_badges = "SELECT * 
                    FROM badges
                    ORDER BY badge_id";
@@ -20,14 +24,14 @@ $stmt = $pdo->prepare($sql_badges);
 $stmt->execute();
 $badges = $stmt->fetchAll(PDO::FETCH_NUM);
 
-if ($_GET['submit']=="yes") {
+if ($_GET['submit']=="yes") { // the main form has been submitted, so process the data
 try {
     // 1. Start the transaction
     $pdo->beginTransaction();
 
     if($_GET["mode"] == "add"){
        
-      // 2. Insert the main record (Parent)
+      // 2. Insert the country record into the country table
 
       // a) make a list of all fields
       $fields = ['code', 'name', 'local_name', 'continent', 'region',
@@ -45,6 +49,8 @@ try {
       $stmt = $pdo->prepare($countrysql);
       $stmt->execute($countryparam);
 
+      // 3. Insert the badge records into the countrybadges table
+
       foreach ($badges as $b) {
           $badge_id = $b["badge_id"];
           $points = $_GET["badge_values"][$badge_id] ?? 0;
@@ -60,7 +66,7 @@ try {
 
     }
     else {
-      // update values in country
+      // 2. Update the country record in the country table
       $countrysql = "UPDATE country SET name = :name, 
                      local_name = :local_name, 
                      continent = :continent, 
@@ -84,11 +90,7 @@ try {
       $stmt = $pdo->prepare($countrysql);
       $stmt->execute($countryparam);
 
-      $deleteChildSql = "DELETE FROM world.countrylanguage 
-                         WHERE country_code = :country_code";
-      $deleteChildStmt = $pdo->prepare($deleteChildSql);
-      $deleteChildStmt->execute(['country_code' => $_GET["code"]]);
-
+      // 3. Update the badge records in the countrybadges table
       foreach ($badges as $b) {
           $badge_id = $b["badge_id"];
           $points = $_GET["badge_values"][$badge_id] ?? 0;
@@ -102,11 +104,17 @@ try {
               ]);
       }
 
+      // 4. Delete existing countrylanguage records for this country      
+      $deleteChildSql = "DELETE FROM world.countrylanguage 
+                         WHERE country_code = :country_code";
+      $deleteChildStmt = $pdo->prepare($deleteChildSql);
+      $deleteChildStmt->execute(['country_code' => $_GET["code"]]);
+
+
     }
 
-    // 3. Insert the child records
+    // 4. Insert the countrylanguage records into the countrylanguage table
   
-    // prepare the query once
     $childSql = "INSERT INTO world.countrylanguage (country_code, language, is_official, percentage) 
                     VALUES (:country_code, :language, :is_official, :percentage)";
     $childStmt = $pdo->prepare($childSql);
@@ -120,12 +128,12 @@ try {
                   'is_official'   => $_GET["is_official"][$i] ?? 'false',
                   'percentage'    => $_GET["percentage"][$i] ?? null,
               ];
-              dumpSqlForDebugging($pdo, $childSql, $params);
+              //dumpSqlForDebugging($pdo, $childSql, $params);
               $childStmt->execute($params);
             }
     }
 
-    // 4. Everything worked! Save all changes permanently.
+    // 5. Everything worked! Save all changes permanently.
     $pdo->commit();
     echo "<p>Success!</p>";
 
@@ -138,29 +146,27 @@ try {
     echo "<p>Database Error: " . htmlspecialchars($e->getMessage())."</p>";
 }
 }
-else {
-  if($_GET["mode"] != "add" && isset($_GET["code"])) {
+else { // the main form has not been submitted, so display the form
+  if($_GET["mode"] != "add" && isset($_GET["code"])) { // we are in edit mode, so get the existing data for the country
     // get the country data for the form
     $sql = "SELECT * FROM country WHERE code = :code";
     $stmt = $pdo->prepare($sql);
     $stmt->execute(['code' => $_GET["code"]]);
     $countrydata = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // get the child data for the form
+    // get the countrylanguage data for the form
     $sql = "SELECT * FROM countrylanguage WHERE country_code = :country_code";
     $stmt = $pdo->prepare($sql);
     $stmt->execute(['country_code' => $_GET["code"]]);
     $languagedata = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-    // get the badges data for the form
+    // get the badge points data for the form
     $sql = "SELECT * FROM countrybadges WHERE country_code = :country_code ORDER BY badge_id";
     $stmt = $pdo->prepare($sql);
     $stmt->execute(['country_code' => $_GET["code"]]);
     $badgedata = $stmt->fetchAll(PDO::FETCH_NUM);
   }
 ?>
-  <div class="mainpage">
-
     <form action="add-country.php" method="get" <?php if($_SESSION["accesslvl"] != 2) { echo 'inert'; } ?>
       >
   

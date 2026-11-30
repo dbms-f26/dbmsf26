@@ -24,7 +24,41 @@ $stmt = $pdo->prepare($sql_badges);
 $stmt->execute();
 $badges = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-if ($_GET['submit']=="yes") { // the main form has been submitted, so process the data
+if($_SESSION["accesslvl"] == 1 && isset($_POST['submit_visit'])) { // the visit form has been submitted, so process the data
+    try {
+        $pdo->beginTransaction();
+        $visitSql = "INSERT INTO visit (user_id, country_code, visit_date, reflection, photo)
+             VALUES (:user_id, :country_code, :visit_date, :reflection, :photo)";
+        $visitStmt = $pdo->prepare($visitSql);
+
+        $photoData = null;
+        if (isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
+            $photoData = file_get_contents($_FILES['photo']['tmp_name']);
+        } // uploaded files are stored in a temporary location on the server, 
+        // and PHP provides the path to that file in $_FILES['photo']['tmp_name']
+
+        $visitStmt->bindValue(':user_id', $_SESSION['user_id']);
+        $visitStmt->bindValue(':country_code', $_POST['code']);
+        $visitStmt->bindValue(':visit_date', $_POST['visit_date']);
+        $visitStmt->bindValue(':reflection', $_POST['reflection']);
+
+        if ($photoData === null) {
+            $visitStmt->bindValue(':photo', null, PDO::PARAM_NULL);
+        } else {
+            $visitStmt->bindValue(':photo', $photoData, PDO::PARAM_LOB);
+        }
+
+        $visitStmt->execute();   // no array here: passing one would override the bindings
+        $pdo->commit();
+        echo '<p>Visit recorded successfully!</p>';
+        $_GET["code"] = $_POST["code"]; // set the country code for displaying the visit form again
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        echo "<p>Failed to record visit: " . htmlspecialchars($e->getMessage()) . "</p>";
+    }
+}
+
+if ($_GET['submit_main']=="yes") { // the main form has been submitted, so process the data
 try {
     // 1. Start the transaction
     $pdo->beginTransaction();
@@ -274,13 +308,49 @@ else { // the main form has not been submitted, so display the form
             </tr>
         </table>
       </fieldset>
-      <button type="submit" name="submit" value="yes">Submit</button>
-
+      <?php
+      if($_SESSION["accesslvl"] == 2) {
+        echo '<button type="submit" name="submit_main" value="yes">Submit</button>';
+      }
+      ?>
     </form>
+<?php
+} // end of main form not submitted
+if($_SESSION["accesslvl"] == 1) {
+    $sql_visit = "SELECT * FROM visit WHERE user_id = :user_id AND country_code = :country_code";
+    $stmt = $pdo->prepare($sql_visit);
+    $stmt->execute(['user_id' => $_SESSION["user_id"], 'country_code' => $_GET["code"]]);
+    $visitdata = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($visitdata) {
+        echo '<table><tr><th>Visit date</th><th>Notes</th><th>Photo</th></tr>';
+        echo '<tr><td>'.htmlspecialchars($visitdata['visit_date']).'</td>';
+        echo '<td>'.htmlspecialchars($visitdata['reflection']).'</td>';
+
+        $photo = $visitdata['photo'];
+        if (is_resource($photo)) {
+            $photo = stream_get_contents($photo);
+        }
+
+        if (!empty($photo)) {
+            echo '<td><img src="data:image/jpeg;base64,'.base64_encode($photo).'" alt="Visit Photo"></td>';
+        } else {
+            echo '<td></td>';
+        }
+        echo '</tr></table>';
+    }
+    else {
+        echo '<form action="add-country.php" method="post" enctype="multipart/form-data">';
+        echo '<input type="hidden" name="code" value="'.htmlspecialchars($_GET["code"]).'">';
+        echo '<table><tr><th>Visit date</th><th>Notes</th><th>Photo</th><th>Submit</th></tr>';
+        echo '<tr><td><input type="date" name="visit_date" value="'.date("Y-m-d").'"></td>';
+        echo '<td><textarea name="reflection" maxlength="1000"></textarea></td>';
+        echo '<td><input type="file" name="photo" accept="image/*"></td>';
+        echo '<td><input type="submit" name="submit_visit" value="Record Visit"></td></tr></table>';
+        echo '</form>';
+    }
+}   
+?>
   </div>
 </body>
 </html>
 
-<?php
-}
-?>
